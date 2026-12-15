@@ -417,15 +417,85 @@ def player_delete(player_id):
     return redirect(url_for("players"))
 
 
+def apply_ranking_delta(league_id, home_id, away_id,
+                        old_home, old_away, old_status,
+                        new_home, new_away, new_status):
+    """Adjust Ranking for only the two teams of one edited match.
+
+    The stored Ranking table is the baseline; a full recalculation
+    from Match would also change teams unrelated to this edit,
+    because the sample Ranking data does not exactly match the
+    sample match results. So subtract the old result and add the
+    new result for these two teams only. Points are a generated
+    column (wins*3 + draws) and update automatically.
+    """
+    def outcome(home_score, away_score, status):
+        if status != "Completed" or home_score is None or away_score is None:
+            return None
+        if home_score > away_score:
+            return (1, 0, 0, home_score, away_score), (0, 0, 1, away_score, home_score)
+        if home_score < away_score:
+            return (0, 0, 1, home_score, away_score), (1, 0, 0, away_score, home_score)
+        return (0, 1, 0, home_score, away_score), (0, 1, 0, away_score, home_score)
+
+    deltas = {home_id: [0, 0, 0, 0, 0], away_id: [0, 0, 0, 0, 0]}
+    for sign, result in ((-1, outcome(old_home, old_away, old_status)),
+                         (1, outcome(new_home, new_away, new_status))):
+        if result is None:
+            continue
+        for tid, values in zip((home_id, away_id), result):
+            for i, v in enumerate(values):
+                deltas[tid][i] += sign * v
+
+    for tid, (dw, dd, dl, dgf, dga) in deltas.items():
+        if not any((dw, dd, dl, dgf, dga)):
+            continue
+        existing = query(
+            "SELECT team_id FROM Ranking WHERE league_id=%s AND team_id=%s",
+            (league_id, tid),
+        )
+        if existing:
+            execute(
+                "UPDATE Ranking SET wins=wins+%s, draws=draws+%s, "
+                "losses=losses+%s, goals_for=goals_for+%s, "
+                "goals_against=goals_against+%s "
+                "WHERE league_id=%s AND team_id=%s",
+                (dw, dd, dl, dgf, dga, league_id, tid),
+            )
+        else:
+            execute(
+                "INSERT INTO Ranking (league_id, team_id, wins, draws, "
+                "losses, goals_for, goals_against) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (league_id, tid, max(dw, 0), max(dd, 0), max(dl, 0),
+                 max(dgf, 0), max(dga, 0)),
+            )
+
+
 @app.route("/matches/<int:match_id>/score", methods=["POST"])
 def match_score(match_id):
+    before = query(
+        "SELECT league_id, home_team_id, away_team_id, home_score, "
+        "away_score, status FROM `Match` WHERE match_id=%s",
+        (match_id,),
+    )
+    new_home = request.form.get("home_score") or None
+    new_away = request.form.get("away_score") or None
+    new_status = request.form["status"]
     execute(
         "UPDATE `Match` SET home_score=%s, away_score=%s, status=%s "
         "WHERE match_id=%s",
-        (request.form.get("home_score") or None,
-         request.form.get("away_score") or None,
-         request.form["status"], match_id),
+        (new_home, new_away, new_status, match_id),
     )
+    if before:
+        b = before[0]
+        apply_ranking_delta(
+            b["league_id"], b["home_team_id"], b["away_team_id"],
+            b["home_score"], b["away_score"], b["status"],
+            int(new_home) if new_home is not None else None,
+            int(new_away) if new_away is not None else None,
+            new_status,
+        )
     return redirect(url_for("matches"))
 
 

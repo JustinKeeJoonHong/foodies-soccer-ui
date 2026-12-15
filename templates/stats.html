@@ -4,7 +4,10 @@
 <p class="sub">Record who scored in a match. This writes to
 PlayerMatchStats, and Top Scorers updates right away because it
 sums goals from this table. Recording the same player in the same
-match again updates that row instead of duplicating it.</p>
+match again updates that row instead of duplicating it. The change
+in goals is also added to that team's match score, and the league
+ranking is adjusted, so stats, score, and standings stay consistent.
+The player must belong to one of the two teams in the match.</p>
 
 <h3>Record a player's match performance (CREATE / UPDATE)</h3>
 <form method="post" action="{{ url_for('stats_add') }}">

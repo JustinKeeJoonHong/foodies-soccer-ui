@@ -564,6 +564,15 @@ def team_delete(team_id):
     return redirect(url_for("admin"))
 
 
+@app.route("/teams/<int:team_id>/coach", methods=["POST"])
+def team_coach_update(team_id):
+    # Admin scenario: reassign a team's coach. Team.coach_id is a
+    # foreign key to Coach, so only an existing coach can be chosen.
+    execute("UPDATE Team SET coach_id=%s WHERE team_id=%s",
+            (request.form["coach_id"], team_id))
+    return redirect(url_for("admin"))
+
+
 @app.route("/matches/add", methods=["POST"])
 def match_add():
     if request.form["home_team_id"] == request.form["away_team_id"]:
@@ -624,9 +633,29 @@ def stats():
 
 @app.route("/stats/add", methods=["POST"])
 def stats_add():
+    match_id = int(request.form["match_id"])
+    player_id = int(request.form["player_id"])
+    goals = int(request.form.get("goals", 0))
+    match = query(
+        "SELECT league_id, home_team_id, away_team_id, home_score, "
+        "away_score, status FROM `Match` WHERE match_id=%s", (match_id,))
+    player = query("SELECT team_id FROM Player WHERE player_id=%s",
+                   (player_id,))
+    if not match or not player:
+        return "Match or player not found.", 400
+    m = match[0]
+    team_id = player[0]["team_id"]
+    if team_id not in (m["home_team_id"], m["away_team_id"]):
+        # A player can only record stats in a match their team played.
+        return ("That player is not on either team in this match. "
+                "Choose a player from the home or away team."), 400
+    before = query(
+        "SELECT goals FROM PlayerMatchStats "
+        "WHERE match_id=%s AND player_id=%s", (match_id, player_id))
+    old_goals = before[0]["goals"] if before else 0
     values = (
-        request.form["match_id"], request.form["player_id"],
-        request.form.get("goals", 0), request.form.get("assists", 0),
+        match_id, player_id, goals,
+        request.form.get("assists", 0),
         request.form.get("minutes_played", 90),
         request.form.get("yellow_cards", 0),
         request.form.get("red_cards", 0),
@@ -655,15 +684,53 @@ def stats_add():
             "red_cards=VALUES(red_cards)",
             values,
         )
+    # Keep the match score consistent: only the change in this
+    # player's goals is added to their team's score, and Ranking
+    # is adjusted for the two teams. Existing sample data is not
+    # recalculated, so unrelated rows never move.
+    delta = goals - old_goals
+    if delta and m["status"] == "Completed" \
+            and m["home_score"] is not None and m["away_score"] is not None:
+        new_home = m["home_score"] + (delta if team_id == m["home_team_id"] else 0)
+        new_away = m["away_score"] + (delta if team_id == m["away_team_id"] else 0)
+        execute(
+            "UPDATE `Match` SET home_score=%s, away_score=%s "
+            "WHERE match_id=%s", (new_home, new_away, match_id))
+        apply_ranking_delta(
+            m["league_id"], m["home_team_id"], m["away_team_id"],
+            m["home_score"], m["away_score"], m["status"],
+            new_home, new_away, m["status"])
     return redirect(url_for("stats"))
 
 
 @app.route("/stats/<int:match_id>/<int:player_id>/delete", methods=["POST"])
 def stats_delete(match_id, player_id):
+    before = query(
+        "SELECT pms.goals, p.team_id, m.league_id, m.home_team_id, "
+        "m.away_team_id, m.home_score, m.away_score, m.status "
+        "FROM PlayerMatchStats pms "
+        "JOIN Player p ON pms.player_id = p.player_id "
+        "JOIN `Match` m ON pms.match_id = m.match_id "
+        "WHERE pms.match_id=%s AND pms.player_id=%s",
+        (match_id, player_id),
+    )
     execute(
         "DELETE FROM PlayerMatchStats WHERE match_id=%s AND player_id=%s",
         (match_id, player_id),
     )
+    if before:
+        b = before[0]
+        if b["goals"] and b["status"] == "Completed" \
+                and b["home_score"] is not None and b["away_score"] is not None:
+            new_home = b["home_score"] - (b["goals"] if b["team_id"] == b["home_team_id"] else 0)
+            new_away = b["away_score"] - (b["goals"] if b["team_id"] == b["away_team_id"] else 0)
+            execute(
+                "UPDATE `Match` SET home_score=%s, away_score=%s "
+                "WHERE match_id=%s", (new_home, new_away, match_id))
+            apply_ranking_delta(
+                b["league_id"], b["home_team_id"], b["away_team_id"],
+                b["home_score"], b["away_score"], b["status"],
+                new_home, new_away, b["status"])
     return redirect(url_for("stats"))
 
 

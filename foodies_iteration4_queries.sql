@@ -16,7 +16,7 @@
 -- UI page: /rankings   Parameter: league_id from dropdown
 SELECT r.team_id, t.team_name, u.university_name,
        r.wins, r.draws, r.losses, r.goals_for, r.goals_against,
-       (r.goals_for - r.goals_against) AS goal_diff, r.points
+       (CAST(r.goals_for AS SIGNED) - CAST(r.goals_against AS SIGNED)) AS goal_diff, r.points
 FROM Ranking r
 JOIN Team t       ON r.team_id = t.team_id
 JOIN University u ON t.university_id = u.university_id

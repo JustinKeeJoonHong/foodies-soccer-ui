@@ -154,15 +154,23 @@ def index():
 
 @app.route("/rankings")
 def rankings():
-    leagues = query("SELECT league_id, league_name, season FROM League "
-                    "ORDER BY league_name, season")
+    # Leagues that actually have Ranking rows first, so the default
+    # selection is never an empty standings table.
+    leagues = query("""
+        SELECT l.league_id, l.league_name, l.season,
+               COUNT(r.team_id) AS ranked_teams
+        FROM League l
+        LEFT JOIN Ranking r ON r.league_id = l.league_id
+        GROUP BY l.league_id, l.league_name, l.season
+        ORDER BY ranked_teams DESC, l.league_name, l.season
+    """)
     league_id = request.args.get("league_id", type=int)
     if league_id is None and leagues:
         league_id = leagues[0]["league_id"]
     sql = """
         SELECT r.team_id, t.team_name, u.university_name,
                r.wins, r.draws, r.losses, r.goals_for, r.goals_against,
-               (r.goals_for - r.goals_against) AS goal_diff, r.points
+               (CAST(r.goals_for AS SIGNED) - CAST(r.goals_against AS SIGNED)) AS goal_diff, r.points
         FROM Ranking r
         JOIN Team t       ON r.team_id = t.team_id
         JOIN University u ON t.university_id = u.university_id

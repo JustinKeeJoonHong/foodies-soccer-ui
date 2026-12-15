@@ -423,6 +423,95 @@ def match_score(match_id):
     return redirect(url_for("matches"))
 
 
+
+
+# --------------------------------------------------------------------------
+# CRUD: teams and matches (admin / manager scenarios for the demo)
+# --------------------------------------------------------------------------
+@app.route("/admin")
+def admin():
+    universities = query("SELECT university_id, university_name FROM University "
+                         "ORDER BY university_name")
+    coaches = query("SELECT coach_id, first_name, last_name FROM Coach "
+                    "ORDER BY last_name, first_name")
+    teams = query("""
+        SELECT t.team_id, t.team_name, t.division, t.gender,
+               u.university_name,
+               CONCAT(c.first_name, ' ', c.last_name) AS coach
+        FROM Team t
+        JOIN University u ON t.university_id = u.university_id
+        JOIN Coach c      ON t.coach_id = c.coach_id
+        ORDER BY u.university_name, t.team_name
+    """.replace("CONCAT(c.first_name, ' ', c.last_name)",
+                "(c.first_name || ' ' || c.last_name)")
+        if DB_MODE == "sqlite" else """
+        SELECT t.team_id, t.team_name, t.division, t.gender,
+               u.university_name,
+               CONCAT(c.first_name, ' ', c.last_name) AS coach
+        FROM Team t
+        JOIN University u ON t.university_id = u.university_id
+        JOIN Coach c      ON t.coach_id = c.coach_id
+        ORDER BY u.university_name, t.team_name
+    """)
+    leagues = query("SELECT league_id, league_name, season FROM League "
+                    "ORDER BY league_name, season")
+    stadiums = query("SELECT stadium_id, stadium_name, city FROM Stadium "
+                     "ORDER BY stadium_name")
+    referees = query("SELECT referee_id, first_name, last_name FROM Referee "
+                     "ORDER BY last_name, first_name")
+    return render_template("admin.html", universities=universities,
+                           coaches=coaches, teams=teams, leagues=leagues,
+                           stadiums=stadiums, referees=referees)
+
+
+@app.route("/teams/add", methods=["POST"])
+def team_add():
+    execute(
+        "INSERT INTO Team (university_id, coach_id, team_name, division, "
+        "gender) VALUES (%s, %s, %s, %s, %s)",
+        (request.form["university_id"], request.form["coach_id"],
+         request.form["team_name"], request.form["division"],
+         request.form["gender"]),
+    )
+    return redirect(url_for("admin"))
+
+
+@app.route("/teams/<int:team_id>/delete", methods=["POST"])
+def team_delete(team_id):
+    # FK ON DELETE RESTRICT: a team with players/matches cannot be
+    # deleted until those rows are removed. That is the database
+    # protecting referential integrity, shown live in the demo.
+    try:
+        execute("DELETE FROM Team WHERE team_id=%s", (team_id,))
+    except Exception:
+        pass
+    return redirect(url_for("admin"))
+
+
+@app.route("/matches/add", methods=["POST"])
+def match_add():
+    if request.form["home_team_id"] == request.form["away_team_id"]:
+        # home <> away cannot be a MySQL CHECK (Error 3823, FK column),
+        # so the application enforces it here.
+        return redirect(url_for("admin"))
+    execute(
+        "INSERT INTO `Match` (league_id, home_team_id, away_team_id, "
+        "stadium_id, referee_id, match_date, match_time, status) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, 'Scheduled')",
+        (request.form["league_id"], request.form["home_team_id"],
+         request.form["away_team_id"], request.form["stadium_id"],
+         request.form["referee_id"], request.form["match_date"],
+         request.form["match_time"]),
+    )
+    return redirect(url_for("matches"))
+
+
+@app.route("/matches/<int:match_id>/delete", methods=["POST"])
+def match_delete(match_id):
+    execute("DELETE FROM `Match` WHERE match_id=%s", (match_id,))
+    return redirect(url_for("matches"))
+
+
 if __name__ == "__main__":
     # Railway sets PORT; local runs default to 5000.
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")))

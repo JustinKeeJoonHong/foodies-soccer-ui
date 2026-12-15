@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Admin - Teams and Matches (CRUD)</h2>
+
+<h3>Add a team (CREATE)</h3>
+<form method="post" action="{{ url_for('team_add') }}">
+  <select name="university_id" required>
+    {% for u in universities %}<option value="{{ u.university_id }}">{{ u.university_name }}</option>{% endfor %}
+  </select>
+  <select name="coach_id" required>
+    {% for c in coaches %}<option value="{{ c.coach_id }}">{{ c.first_name }} {{ c.last_name }}</option>{% endfor %}
+  </select>
+  <input name="team_name" placeholder="Team name" required>
+  <input name="division" placeholder="Division (D1)" required>
+  <select name="gender"><option>Women</option><option>Men</option></select>
+  <button type="submit">Add team</button>
+</form>
+
+<h3>Teams (READ / DELETE)</h3>
+<p class="sub">A team with players or matches cannot be deleted: the
+foreign keys use ON DELETE RESTRICT to protect referential integrity.</p>
+<table>
+<tr><th>Team</th><th>University</th><th>Coach</th><th>Division</th><th>Gender</th><th>Delete</th></tr>
+{% for t in teams %}
+<tr><td>{{ t.team_name }}</td><td>{{ t.university_name }}</td><td>{{ t.coach }}</td>
+<td>{{ t.division }}</td><td>{{ t.gender }}</td>
+<td>
+  <form method="post" action="{{ url_for('team_delete', team_id=t.team_id) }}"
+        onsubmit="return confirm('Delete this team?')">
+    <button type="submit">Delete</button>
+  </form>
+</td></tr>
+{% endfor %}
+</table>
+
+<h3>Schedule a match (CREATE)</h3>
+<form method="post" action="{{ url_for('match_add') }}">
+  <select name="league_id" required>
+    {% for l in leagues %}<option value="{{ l.league_id }}">{{ l.league_name }} ({{ l.season }})</option>{% endfor %}
+  </select>
+  <select name="home_team_id" required>
+    {% for t in teams %}<option value="{{ t.team_id }}">Home: {{ t.team_name }}</option>{% endfor %}
+  </select>
+  <select name="away_team_id" required>
+    {% for t in teams %}<option value="{{ t.team_id }}">Away: {{ t.team_name }}</option>{% endfor %}
+  </select>
+  <select name="stadium_id" required>
+    {% for s in stadiums %}<option value="{{ s.stadium_id }}">{{ s.stadium_name }}, {{ s.city }}</option>{% endfor %}
+  </select>
+  <select name="referee_id" required>
+    {% for r in referees %}<option value="{{ r.referee_id }}">{{ r.first_name }} {{ r.last_name }}</option>{% endfor %}
+  </select>
+  <input name="match_date" type="date" required>
+  <input name="match_time" type="time" required>
+  <button type="submit">Schedule match</button>
+</form>
+<p class="sub">Home and away must be different teams. MySQL cannot put
+that rule in a CHECK constraint on foreign-key columns (Error 3823),
+so the application enforces it.</p>
+{% endblock %}

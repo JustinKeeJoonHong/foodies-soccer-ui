@@ -1,6 +1,21 @@
 {% extends "base.html" %}
 {% block content %}
 <h2>Complex Queries</h2>
+<form method="get">
+  <label>Q1 match status:
+    <select name="status">
+      {% for s in ['Scheduled','In Progress','Completed','Postponed','Cancelled'] %}
+      <option value="{{ s }}" {% if s == status %}selected{% endif %}>{{ s }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Q3 minimum goals:
+    <input name="min_goals" type="number" min="1" value="{{ min_goals }}">
+  </label>
+  <button type="submit">Run queries</button>
+</form>
+<p class="sub">Every result below is read live from the database when
+this page loads. Change data with CRUD, reload, and the results change.</p>
 {% for q in results %}
 <section class="query">
 <h3>{{ q.title }}</h3>

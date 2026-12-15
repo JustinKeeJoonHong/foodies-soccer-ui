@@ -277,7 +277,7 @@ COMPLEX_QUERIES = [
             JOIN Team at   ON m.away_team_id = at.team_id
             JOIN Stadium s ON m.stadium_id = s.stadium_id
             JOIN Referee r ON m.referee_id = r.referee_id
-            WHERE m.status = 'Completed'
+            WHERE m.status = %s
             ORDER BY m.match_date
         """,
     },
@@ -310,7 +310,7 @@ COMPLEX_QUERIES = [
                 SELECT pms.player_id
                 FROM PlayerMatchStats pms
                 JOIN `Match` m ON pms.match_id = m.match_id
-                WHERE pms.goals > 0 AND m.status = 'Completed'
+                WHERE pms.goals >= %s AND m.status = 'Completed'
             )
             ORDER BY t.team_name, p.last_name
         """,
@@ -352,12 +352,18 @@ COMPLEX_QUERIES = [
 
 @app.route("/queries")
 def queries():
+    # Search values are chosen by the user, never hardcoded:
+    # Q1 match status and Q3 minimum goals come from the form.
+    status = request.args.get("status", "Completed")
+    min_goals = request.args.get("min_goals", 1, type=int)
+    params = {"q1": (status,), "q3": (min_goals,)}
     results = []
     for q in COMPLEX_QUERIES:
-        rows = query(q["sql"])
+        rows = query(q["sql"], params.get(q["id"], ()))
         results.append({**q, "rows": rows,
                         "cols": list(rows[0].keys()) if rows else []})
-    return render_template("queries.html", results=results)
+    return render_template("queries.html", results=results,
+                           status=status, min_goals=min_goals)
 
 
 # --------------------------------------------------------------------------

@@ -784,6 +784,25 @@ def match_detail(match_id):
                            stats_rows=stats_rows)
 
 
+@app.route("/coaches/add", methods=["POST"])
+def coach_add():
+    # Admin scenario: register a new coach for a university.
+    # Coach.email is UNIQUE, so a duplicate email is rejected by
+    # the database.
+    try:
+        execute(
+            "INSERT INTO Coach (university_id, first_name, last_name, "
+            "email, certification_level) VALUES (%s, %s, %s, %s, %s)",
+            (request.form["university_id"], request.form["first_name"],
+             request.form["last_name"], request.form["email"],
+             request.form.get("certification_level") or None),
+        )
+    except Exception:
+        return ("Could not add coach. The email may already be "
+                "registered."), 400
+    return redirect(url_for("admin"))
+
+
 if __name__ == "__main__":
     # Railway sets PORT; local runs default to 5000.
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")))

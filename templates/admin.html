@@ -41,6 +41,20 @@ foreign keys use ON DELETE RESTRICT to protect referential integrity.</p>
 {% endfor %}
 </table>
 
+<h3>Register a coach (CREATE)</h3>
+<form method="post" action="{{ url_for('coach_add') }}">
+  <select name="university_id" required>
+    {% for u in universities %}<option value="{{ u.university_id }}">{{ u.university_name }}</option>{% endfor %}
+  </select>
+  <input name="first_name" placeholder="First name" required>
+  <input name="last_name" placeholder="Last name" required>
+  <input name="email" type="email" placeholder="Email" required>
+  <input name="certification_level" placeholder="Certification (optional)">
+  <button type="submit">Add coach</button>
+</form>
+<p class="sub">Coach email must be unique. After registering, assign
+the coach to a team with Change coach above.</p>
+
 <h3>Schedule a match (CREATE)</h3>
 <form method="post" action="{{ url_for('match_add') }}">
   <select name="league_id" required>

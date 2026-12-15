@@ -588,6 +588,85 @@ def match_delete(match_id):
     return redirect(url_for("matches"))
 
 
+# --------------------------------------------------------------------------
+# CRUD: player match stats (who scored) - feeds Top Scorers
+# --------------------------------------------------------------------------
+@app.route("/stats")
+def stats():
+    matches = query("""
+        SELECT m.match_id, m.match_date,
+               ht.team_name AS home_team, at.team_name AS away_team,
+               m.home_score, m.away_score, m.status
+        FROM `Match` m
+        JOIN Team ht ON m.home_team_id = ht.team_id
+        JOIN Team at ON m.away_team_id = at.team_id
+        ORDER BY m.match_date DESC, m.match_id DESC
+    """)
+    players = query("""
+        SELECT p.player_id, p.first_name, p.last_name, t.team_name
+        FROM Player p
+        JOIN Team t ON p.team_id = t.team_id
+        ORDER BY t.team_name, p.last_name, p.first_name
+    """)
+    rows = query("""
+        SELECT pms.match_id, pms.player_id, p.first_name, p.last_name,
+               t.team_name, pms.goals, pms.assists, pms.minutes_played,
+               pms.yellow_cards, pms.red_cards
+        FROM PlayerMatchStats pms
+        JOIN Player p ON pms.player_id = p.player_id
+        JOIN Team t   ON p.team_id = t.team_id
+        ORDER BY pms.goals DESC, pms.assists DESC
+        LIMIT 30
+    """)
+    return render_template("stats.html", matches=matches,
+                           players=players, rows=rows)
+
+
+@app.route("/stats/add", methods=["POST"])
+def stats_add():
+    values = (
+        request.form["match_id"], request.form["player_id"],
+        request.form.get("goals", 0), request.form.get("assists", 0),
+        request.form.get("minutes_played", 90),
+        request.form.get("yellow_cards", 0),
+        request.form.get("red_cards", 0),
+    )
+    if DB_MODE == "sqlite":
+        execute(
+            "INSERT INTO PlayerMatchStats (match_id, player_id, goals, "
+            "assists, minutes_played, yellow_cards, red_cards) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+            "ON CONFLICT(match_id, player_id) DO UPDATE SET "
+            "goals=excluded.goals, assists=excluded.assists, "
+            "minutes_played=excluded.minutes_played, "
+            "yellow_cards=excluded.yellow_cards, "
+            "red_cards=excluded.red_cards",
+            values,
+        )
+    else:
+        execute(
+            "INSERT INTO PlayerMatchStats (match_id, player_id, goals, "
+            "assists, minutes_played, yellow_cards, red_cards) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+            "ON DUPLICATE KEY UPDATE goals=VALUES(goals), "
+            "assists=VALUES(assists), "
+            "minutes_played=VALUES(minutes_played), "
+            "yellow_cards=VALUES(yellow_cards), "
+            "red_cards=VALUES(red_cards)",
+            values,
+        )
+    return redirect(url_for("stats"))
+
+
+@app.route("/stats/<int:match_id>/<int:player_id>/delete", methods=["POST"])
+def stats_delete(match_id, player_id):
+    execute(
+        "DELETE FROM PlayerMatchStats WHERE match_id=%s AND player_id=%s",
+        (match_id, player_id),
+    )
+    return redirect(url_for("stats"))
+
+
 if __name__ == "__main__":
     # Railway sets PORT; local runs default to 5000.
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")))

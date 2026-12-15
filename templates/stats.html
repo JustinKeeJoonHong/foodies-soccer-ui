@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Player Match Stats - Who Scored (CRUD)</h2>
+<p class="sub">Record who scored in a match. This writes to
+PlayerMatchStats, and Top Scorers updates right away because it
+sums goals from this table. Recording the same player in the same
+match again updates that row instead of duplicating it.</p>
+
+<h3>Record a player's match performance (CREATE / UPDATE)</h3>
+<form method="post" action="{{ url_for('stats_add') }}">
+  <select name="match_id" required>
+    {% for m in matches %}
+    <option value="{{ m.match_id }}">{{ m.match_date }}: {{ m.home_team }} vs {{ m.away_team }} ({{ m.status }})</option>
+    {% endfor %}
+  </select>
+  <select name="player_id" required>
+    {% for p in players %}
+    <option value="{{ p.player_id }}">{{ p.first_name }} {{ p.last_name }} ({{ p.team_name }})</option>
+    {% endfor %}
+  </select>
+  <label>Goals <input name="goals" type="number" min="0" value="1" required></label>
+  <label>Assists <input name="assists" type="number" min="0" value="0" required></label>
+  <label>Minutes <input name="minutes_played" type="number" min="0" max="130" value="90" required></label>
+  <label>Yellow <input name="yellow_cards" type="number" min="0" max="2" value="0" required></label>
+  <label>Red <input name="red_cards" type="number" min="0" max="1" value="0" required></label>
+  <button type="submit">Save stats</button>
+</form>
+
+<h3>Top recorded performances (READ / DELETE)</h3>
+<table>
+<tr><th>Player</th><th>Team</th><th>Match</th><th>Goals</th><th>Assists</th><th>Minutes</th><th>Yellow</th><th>Red</th><th>Delete</th></tr>
+{% for r in rows %}
+<tr><td>{{ r.first_name }} {{ r.last_name }}</td><td>{{ r.team_name }}</td>
+<td>{{ r.match_id }}</td><td>{{ r.goals }}</td><td>{{ r.assists }}</td>
+<td>{{ r.minutes_played }}</td><td>{{ r.yellow_cards }}</td><td>{{ r.red_cards }}</td>
+<td>
+  <form method="post" action="{{ url_for('stats_delete', match_id=r.match_id, player_id=r.player_id) }}"
+        onsubmit="return confirm('Delete this stats row?')">
+    <button type="submit">Delete</button>
+  </form>
+</td></tr>
+{% endfor %}
+</table>
+{% endblock %}

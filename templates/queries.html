@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Complex Queries</h2>
+{% for q in results %}
+<section class="query">
+<h3>{{ q.title }}</h3>
+<p>{{ q.purpose }}</p>
+<details><summary>SQL</summary><pre>{{ q.sql.strip() }}</pre></details>
+<table>
+<tr>{% for c in q.cols %}<th>{{ c }}</th>{% endfor %}</tr>
+{% for r in q.rows %}
+<tr>{% for c in q.cols %}<td>{{ r[c] }}</td>{% endfor %}</tr>
+{% endfor %}
+</table>
+<p class="sub">{{ q.rows|length }} rows</p>
+</section>
+{% endfor %}
+{% endblock %}

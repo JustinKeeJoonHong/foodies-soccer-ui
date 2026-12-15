@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>League Rankings</h2>
+<form method="get">
+  <label>League:
+    <select name="league_id" onchange="this.form.submit()">
+      {% for l in leagues %}
+      <option value="{{ l.league_id }}" {% if l.league_id == league_id %}selected{% endif %}>
+        {{ l.league_name }} ({{ l.season }})</option>
+      {% endfor %}
+    </select>
+  </label>
+</form>
+<table>
+<tr><th>#</th><th>Team</th><th>University</th><th>W</th><th>D</th><th>L</th>
+<th>GF</th><th>GA</th><th>GD</th><th>Points</th></tr>
+{% for r in rows %}
+<tr><td>{{ loop.index }}</td><td>{{ r.team_name }}</td><td>{{ r.university_name }}</td>
+<td>{{ r.wins }}</td><td>{{ r.draws }}</td><td>{{ r.losses }}</td>
+<td>{{ r.goals_for }}</td><td>{{ r.goals_against }}</td><td>{{ r.goal_diff }}</td>
+<td><strong>{{ r.points }}</strong></td></tr>
+{% endfor %}
+</table>
+<details><summary>SQL used</summary><pre>{{ sql }}</pre></details>
+{% endblock %}

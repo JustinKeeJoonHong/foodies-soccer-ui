@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Top 10 Scorers</h2>
+<table>
+<tr><th>#</th><th>Player</th><th>Team</th><th>Goals</th><th>Assists</th><th>Matches</th></tr>
+{% for r in rows %}
+<tr><td>{{ loop.index }}</td><td>{{ r.first_name }} {{ r.last_name }}</td>
+<td>{{ r.team_name }}</td><td><strong>{{ r.total_goals }}</strong></td>
+<td>{{ r.total_assists }}</td><td>{{ r.matches_played }}</td></tr>
+{% endfor %}
+</table>
+<details><summary>SQL used</summary><pre>{{ sql }}</pre></details>
+{% endblock %}

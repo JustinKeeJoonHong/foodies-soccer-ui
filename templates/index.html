@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Dashboard</h2>
+<p>Database mode: <strong>{{ mode }}</strong>. Row counts for all 10 tables:</p>
+<table>
+<tr><th>Table</th><th>Rows</th></tr>
+{% for c in counts %}<tr><td>{{ c.table }}</td><td>{{ c.n }}</td></tr>{% endfor %}
+</table>
+{% endblock %}

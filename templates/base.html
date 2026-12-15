@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Foodies - University Soccer League</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <h1>University Soccer League</h1>
+  <p class="sub">Team Foodies &middot; CSS 475</p>
+  <nav>
+    <a href="{{ url_for('index') }}">Home</a>
+    <a href="{{ url_for('rankings') }}">Rankings</a>
+    <a href="{{ url_for('teams') }}">Team Roster</a>
+    <a href="{{ url_for('matches') }}">Matches</a>
+    <a href="{{ url_for('scorers') }}">Top Scorers</a>
+    <a href="{{ url_for('queries') }}">Complex Queries</a>
+    <a href="{{ url_for('players') }}">Players (CRUD)</a>
+  </nav>
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Team Roster</h2>
+<form method="get">
+  <label>Team:
+    <select name="team_id" onchange="this.form.submit()">
+      {% for t in teams %}
+      <option value="{{ t.team_id }}" {% if t.team_id == team_id %}selected{% endif %}>
+        {{ t.team_name }} - {{ t.university_name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+</form>
+{% if selected %}<p>Coach: {{ selected.coach_first }} {{ selected.coach_last }}</p>{% endif %}
+<table>
+<tr><th>Jersey</th><th>First name</th><th>Last name</th><th>Position</th><th>Year</th></tr>
+{% for p in roster %}
+<tr><td>{{ p.jersey_number if p.jersey_number is not none else '-' }}</td>
+<td>{{ p.first_name }}</td><td>{{ p.last_name }}</td>
+<td>{{ p.position or '-' }}</td><td>{{ p.academic_year or '-' }}</td></tr>
+{% endfor %}
+</table>
+<details><summary>SQL used</summary><pre>{{ sql }}</pre></details>
+{% endblock %}

@@ -14,6 +14,7 @@
 <table>
 <tr><th>#</th><th>Team</th><th>University</th><th>W</th><th>D</th><th>L</th>
 <th>GF</th><th>GA</th><th>GD</th><th>Points</th></tr>
+{% if not rows %}<tr><td colspan="10">No ranking data for this league yet.</td></tr>{% endif %}
 {% for r in rows %}
 <tr><td>{{ loop.index }}</td><td>{{ r.team_name }}</td><td>{{ r.university_name }}</td>
 <td>{{ r.wins }}</td><td>{{ r.draws }}</td><td>{{ r.losses }}</td>

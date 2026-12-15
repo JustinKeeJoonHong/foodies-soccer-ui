@@ -162,6 +162,7 @@ def rankings():
         FROM League l
         LEFT JOIN Ranking r ON r.league_id = l.league_id
         GROUP BY l.league_id, l.league_name, l.season
+        HAVING COUNT(r.team_id) > 0
         ORDER BY ranked_teams DESC, l.league_name, l.season
     """)
     league_id = request.args.get("league_id", type=int)

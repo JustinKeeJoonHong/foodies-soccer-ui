@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{{ m.home_team }} vs {{ m.away_team }}</h2>
+<p class="sub">{{ m.league_name }} ({{ m.season }}) - {{ m.match_date }}
+{{ m.match_time }} - {{ m.stadium_name }} -
+Referee: {{ m.ref_first }} {{ m.ref_last }} - Status: {{ m.status }}</p>
+<p><strong>Score: {{ m.home_score if m.home_score is not none else '-' }}
+- {{ m.away_score if m.away_score is not none else '-' }}</strong></p>
+
+<h3>Update score and status</h3>
+<form method="post" action="{{ url_for('match_score', match_id=m.match_id) }}">
+  <label>{{ m.home_team }} <input name="home_score" type="number" min="0" value="{{ m.home_score if m.home_score is not none else '' }}"></label>
+  <label>{{ m.away_team }} <input name="away_score" type="number" min="0" value="{{ m.away_score if m.away_score is not none else '' }}"></label>
+  <select name="status">
+    {% for s in ['Scheduled','In Progress','Completed','Postponed','Cancelled'] %}
+    <option value="{{ s }}" {% if s == m.status %}selected{% endif %}>{{ s }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">Save score</button>
+</form>
+<p class="sub">Saving a score also adjusts the league ranking for
+these two teams.</p>
+
+<h3>Who scored / assisted in this match</h3>
+<table>
+<tr><th>Player</th><th>Team</th><th>Goals</th><th>Assists</th><th>Minutes</th><th>Yellow</th><th>Red</th><th>Delete</th></tr>
+{% for r in stats_rows %}
+<tr><td>{{ r.first_name }} {{ r.last_name }}</td><td>{{ r.team_name }}</td>
+<td>{{ r.goals }}</td><td>{{ r.assists }}</td><td>{{ r.minutes_played }}</td>
+<td>{{ r.yellow_cards }}</td><td>{{ r.red_cards }}</td>
+<td>
+  <form method="post" action="{{ url_for('stats_delete', match_id=m.match_id, player_id=r.player_id) }}"
+        onsubmit="return confirm('Delete this stats row? The team score will be reduced by these goals.')">
+    <input type="hidden" name="return_to" value="match">
+    <button type="submit">Delete</button>
+  </form>
+</td></tr>
+{% else %}
+<tr><td colspan="8">No player stats recorded for this match yet.</td></tr>
+{% endfor %}
+</table>
+
+<h3>Add or update a scorer</h3>
+<p class="sub">Only players from {{ m.home_team }} and
+{{ m.away_team }} are listed. Saving goals adds the change to that
+team's score above and adjusts the ranking, so the match, the
+player stats, and the standings stay consistent. Saving the same
+player again updates their row.</p>
+<form method="post" action="{{ url_for('stats_add') }}">
+  <input type="hidden" name="match_id" value="{{ m.match_id }}">
+  <input type="hidden" name="return_to" value="match">
+  <select name="player_id" required>
+    {% for p in players %}
+    <option value="{{ p.player_id }}">{{ p.first_name }} {{ p.last_name }} ({{ p.team_name }})</option>
+    {% endfor %}
+  </select>
+  <label>Goals <input name="goals" type="number" min="0" value="1" required></label>
+  <label>Assists <input name="assists" type="number" min="0" value="0" required></label>
+  <label>Minutes <input name="minutes_played" type="number" min="0" max="130" value="90" required></label>
+  <label>Yellow <input name="yellow_cards" type="number" min="0" max="2" value="0" required></label>
+  <label>Red <input name="red_cards" type="number" min="0" max="1" value="0" required></label>
+  <button type="submit">Save scorer</button>
+</form>
+
+<p><a href="{{ url_for('matches') }}">Back to all matches</a></p>
+{% endblock %}

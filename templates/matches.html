@@ -23,7 +23,7 @@
 </form>
 <table>
 <tr><th>Date</th><th>Home</th><th>Score</th><th>Away</th><th>Stadium</th>
-<th>Referee</th><th>Status</th><th>Update score (CRUD)</th><th>Delete</th></tr>
+<th>Referee</th><th>Status</th><th>Update score (CRUD)</th><th>Edit / scorers</th><th>Delete</th></tr>
 {% for m in rows %}
 <tr><td>{{ m.match_date }} {{ m.match_time }}</td><td>{{ m.home_team }}</td>
 <td>{{ m.home_score if m.home_score is not none else '-' }} - {{ m.away_score if m.away_score is not none else '-' }}</td>
@@ -41,6 +41,7 @@
     <button type="submit">Save</button>
   </form>
 </td>
+<td><a href="{{ url_for('match_detail', match_id=m.match_id) }}">Open match</a></td>
 <td>
   <form method="post" action="{{ url_for('match_delete', match_id=m.match_id) }}"
         onsubmit="return confirm('Delete this match?')">

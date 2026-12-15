@@ -588,7 +588,9 @@ def match_add():
          request.form["referee_id"], request.form["match_date"],
          request.form["match_time"]),
     )
-    return redirect(url_for("matches"))
+    rows = query("SELECT MAX(match_id) AS match_id FROM `Match`")
+    return redirect(url_for("match_detail",
+                            match_id=rows[0]["match_id"]))
 
 
 @app.route("/matches/<int:match_id>/delete", methods=["POST"])
@@ -700,6 +702,8 @@ def stats_add():
             m["league_id"], m["home_team_id"], m["away_team_id"],
             m["home_score"], m["away_score"], m["status"],
             new_home, new_away, m["status"])
+    if request.form.get("return_to") == "match":
+        return redirect(url_for("match_detail", match_id=match_id))
     return redirect(url_for("stats"))
 
 
@@ -731,7 +735,53 @@ def stats_delete(match_id, player_id):
                 b["league_id"], b["home_team_id"], b["away_team_id"],
                 b["home_score"], b["away_score"], b["status"],
                 new_home, new_away, b["status"])
+    if request.form.get("return_to") == "match":
+        return redirect(url_for("match_detail", match_id=match_id))
     return redirect(url_for("stats"))
+
+
+@app.route("/matches/<int:match_id>")
+def match_detail(match_id):
+    """One match, edited in one place: score, status, and who
+    scored / assisted. The player list only contains players from
+    the two teams in this match."""
+    rows = query("""
+        SELECT m.match_id, m.league_id, m.home_team_id, m.away_team_id,
+               m.match_date, m.match_time, m.home_score, m.away_score,
+               m.status, ht.team_name AS home_team,
+               at.team_name AS away_team, s.stadium_name,
+               r.first_name AS ref_first, r.last_name AS ref_last,
+               l.league_name, l.season
+        FROM `Match` m
+        JOIN Team ht   ON m.home_team_id = ht.team_id
+        JOIN Team at   ON m.away_team_id = at.team_id
+        JOIN Stadium s ON m.stadium_id = s.stadium_id
+        JOIN Referee r ON m.referee_id = r.referee_id
+        JOIN League l  ON m.league_id = l.league_id
+        WHERE m.match_id = %s
+    """, (match_id,))
+    if not rows:
+        return "Match not found.", 404
+    m = rows[0]
+    players = query("""
+        SELECT p.player_id, p.first_name, p.last_name, t.team_name
+        FROM Player p
+        JOIN Team t ON p.team_id = t.team_id
+        WHERE p.team_id IN (%s, %s)
+        ORDER BY t.team_name, p.last_name, p.first_name
+    """, (m["home_team_id"], m["away_team_id"]))
+    stats_rows = query("""
+        SELECT pms.player_id, p.first_name, p.last_name, t.team_name,
+               pms.goals, pms.assists, pms.minutes_played,
+               pms.yellow_cards, pms.red_cards
+        FROM PlayerMatchStats pms
+        JOIN Player p ON pms.player_id = p.player_id
+        JOIN Team t   ON p.team_id = t.team_id
+        WHERE pms.match_id = %s
+        ORDER BY t.team_name, pms.goals DESC, p.last_name
+    """, (match_id,))
+    return render_template("match_detail.html", m=m, players=players,
+                           stats_rows=stats_rows)
 
 
 if __name__ == "__main__":

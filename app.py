@@ -287,7 +287,7 @@ COMPLEX_QUERIES = [
         "purpose": "Coach scenario: total goals and assists produced by each "
                    "team's players, best attacking team first.",
         "sql": """
-            SELECT t.team_name, COUNT(DISTINCT p.player_id) AS players,
+            SELECT t.team_name,
                    SUM(pms.goals) AS team_goals,
                    SUM(pms.assists) AS team_assists
             FROM Team t

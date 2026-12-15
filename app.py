@@ -1,0 +1,419 @@
+"""
+Foodies - University Soccer League Management System
+CSS 475 Iteration 4 - Minimal UI
+
+Backend : Flask (Python)
+Frontend: HTML / CSS / JavaScript (no React, by team decision 2026-11-13)
+Database: MySQL 8.0 (local soccer_db, or Railway cloud `railway` database)
+
+Pages (team plan):
+  /           Dashboard (row counts for all 10 tables)
+  /rankings   League ranking          (choose league - not hardcoded)
+  /teams      Team roster             (choose team   - not hardcoded)
+  /matches    Match schedule          (filter by league / status)
+  /scorers    Top 10 scorers          (GROUP BY + aggregate)
+  /queries    Complex queries demo    (3-4 table JOIN, GROUP BY/HAVING,
+                                       nested IN, nested NOT EXISTS)
+  /players    CRUD: add / edit / delete a player
+  /matches/<id>/score  CRUD: update a match score and status
+
+Configuration (environment variables, never hardcode the password):
+  DB_HOST  default 127.0.0.1        Railway: roundhouse.proxy.rlwy.net
+  DB_PORT  default 3306             Railway: 31020
+  DB_USER  default root
+  DB_PASSWORD  (required for MySQL) Railway: value of MYSQLPASSWORD variable
+  DB_NAME  default soccer_db        Railway: railway
+
+Offline demo fallback (only if MySQL is unreachable on demo day):
+  DB_MODE=sqlite python3 app.py
+  Seeds a local SQLite copy from foodies_iteration3_inserts.sql so the
+  demo still runs. The graded database is MySQL; this is a safety net.
+"""
+
+import os
+import sqlite3
+
+from flask import Flask, redirect, render_template, request, url_for
+
+app = Flask(__name__)
+
+DB_MODE = os.environ.get("DB_MODE", "mysql").lower()
+SQLITE_PATH = os.path.join(os.path.dirname(__file__), "demo_fallback.db")
+
+
+# --------------------------------------------------------------------------
+# Database layer: one query() helper for MySQL (primary) and SQLite (fallback)
+# --------------------------------------------------------------------------
+def get_mysql_connection():
+    import mysql.connector  # imported lazily so SQLite mode needs no driver
+
+    # Local run uses DB_* variables. On Railway, the MySQL service
+    # provides MYSQLHOST / MYSQLPORT / MYSQLUSER / MYSQLPASSWORD /
+    # MYSQLDATABASE, so the same code works in both places.
+    return mysql.connector.connect(
+        host=os.environ.get("DB_HOST") or os.environ.get("MYSQLHOST", "127.0.0.1"),
+        port=int(os.environ.get("DB_PORT") or os.environ.get("MYSQLPORT", "3306")),
+        user=os.environ.get("DB_USER") or os.environ.get("MYSQLUSER", "root"),
+        password=os.environ.get("DB_PASSWORD") or os.environ.get("MYSQLPASSWORD", ""),
+        database=os.environ.get("DB_NAME") or os.environ.get("MYSQLDATABASE", "soccer_db"),
+    )
+
+
+SQLITE_SCHEMA = """
+CREATE TABLE University (university_id INTEGER PRIMARY KEY, university_name TEXT NOT NULL, city TEXT NOT NULL, state TEXT NOT NULL);
+CREATE TABLE Coach (coach_id INTEGER PRIMARY KEY, university_id INT NOT NULL, first_name TEXT NOT NULL, last_name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, certification_level TEXT);
+CREATE TABLE Team (team_id INTEGER PRIMARY KEY, university_id INT NOT NULL, coach_id INT NOT NULL, team_name TEXT NOT NULL, division TEXT NOT NULL, gender TEXT NOT NULL);
+CREATE TABLE Player (player_id INTEGER PRIMARY KEY, team_id INT NOT NULL, first_name TEXT NOT NULL, last_name TEXT NOT NULL, position TEXT, jersey_number INT, academic_year TEXT);
+CREATE TABLE League (league_id INTEGER PRIMARY KEY, league_name TEXT NOT NULL, season TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL);
+CREATE TABLE Stadium (stadium_id INTEGER PRIMARY KEY, university_id INT NOT NULL, stadium_name TEXT NOT NULL, city TEXT NOT NULL, field_type TEXT NOT NULL, capacity INT NOT NULL);
+CREATE TABLE Referee (referee_id INTEGER PRIMARY KEY, first_name TEXT NOT NULL, last_name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, certification_level TEXT);
+CREATE TABLE `Match` (match_id INTEGER PRIMARY KEY, league_id INT NOT NULL, home_team_id INT NOT NULL, away_team_id INT NOT NULL, stadium_id INT NOT NULL, referee_id INT NOT NULL, match_date TEXT NOT NULL, match_time TEXT NOT NULL, home_score INT, away_score INT, status TEXT NOT NULL DEFAULT 'Scheduled');
+CREATE TABLE Ranking (league_id INT NOT NULL, team_id INT NOT NULL, wins INT NOT NULL DEFAULT 0, draws INT NOT NULL DEFAULT 0, losses INT NOT NULL DEFAULT 0, goals_for INT NOT NULL DEFAULT 0, goals_against INT NOT NULL DEFAULT 0, points INT GENERATED ALWAYS AS (wins*3+draws) STORED, PRIMARY KEY (league_id, team_id));
+CREATE TABLE PlayerMatchStats (match_id INT NOT NULL, player_id INT NOT NULL, goals INT NOT NULL DEFAULT 0, assists INT NOT NULL DEFAULT 0, minutes_played INT NOT NULL DEFAULT 0, yellow_cards INT NOT NULL DEFAULT 0, red_cards INT NOT NULL DEFAULT 0, PRIMARY KEY (match_id, player_id));
+"""
+
+
+def get_sqlite_connection():
+    fresh = not os.path.exists(SQLITE_PATH)
+    conn = sqlite3.connect(SQLITE_PATH)
+    conn.row_factory = sqlite3.Row
+    if fresh:
+        conn.executescript(SQLITE_SCHEMA)
+        inserts = os.path.join(os.path.dirname(__file__),
+                               "foodies_iteration3_inserts.sql")
+        if os.path.exists(inserts):
+            with open(inserts, encoding="utf-8") as f:
+                # Remove SQL comments first: a ";" inside a comment would
+                # otherwise split a statement in the wrong place.
+                lines = []
+                for ln in f.read().splitlines():
+                    if "--" in ln:
+                        ln = ln[:ln.index("--")]
+                    lines.append(ln)
+                for stmt in "\n".join(lines).split(";"):
+                    stmt = stmt.strip()
+                    if stmt.upper().startswith("INSERT"):
+                        conn.execute(stmt)
+        conn.commit()
+    return conn
+
+
+def query(sql, params=()):
+    """Run a SELECT and return a list of dicts. %s placeholders (MySQL style)."""
+    if DB_MODE == "sqlite":
+        conn = get_sqlite_connection()
+        try:
+            cur = conn.execute(sql.replace("%s", "?"), params)
+            return [dict(r) for r in cur.fetchall()]
+        finally:
+            conn.close()
+    conn = get_mysql_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute(sql, params)
+        return cur.fetchall()
+    finally:
+        conn.close()
+
+
+def execute(sql, params=()):
+    """Run an INSERT / UPDATE / DELETE and commit. Returns last row id."""
+    if DB_MODE == "sqlite":
+        conn = get_sqlite_connection()
+        try:
+            cur = conn.execute(sql.replace("%s", "?"), params)
+            conn.commit()
+            return cur.lastrowid
+        finally:
+            conn.close()
+    conn = get_mysql_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(sql, params)
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+TABLES = ["University", "Coach", "Team", "Player", "League", "Stadium",
+          "Referee", "`Match`", "Ranking", "PlayerMatchStats"]
+
+
+# --------------------------------------------------------------------------
+# Pages
+# --------------------------------------------------------------------------
+@app.route("/")
+def index():
+    counts = []
+    for t in TABLES:
+        rows = query(f"SELECT COUNT(*) AS n FROM {t}")
+        counts.append({"table": t.strip("`"), "n": rows[0]["n"]})
+    return render_template("index.html", counts=counts, mode=DB_MODE)
+
+
+@app.route("/rankings")
+def rankings():
+    leagues = query("SELECT league_id, league_name, season FROM League "
+                    "ORDER BY league_name, season")
+    league_id = request.args.get("league_id", type=int)
+    if league_id is None and leagues:
+        league_id = leagues[0]["league_id"]
+    sql = """
+        SELECT r.team_id, t.team_name, u.university_name,
+               r.wins, r.draws, r.losses, r.goals_for, r.goals_against,
+               (r.goals_for - r.goals_against) AS goal_diff, r.points
+        FROM Ranking r
+        JOIN Team t       ON r.team_id = t.team_id
+        JOIN University u ON t.university_id = u.university_id
+        WHERE r.league_id = %s
+        ORDER BY r.points DESC, goal_diff DESC, r.goals_for DESC
+    """
+    rows = query(sql, (league_id,)) if league_id else []
+    return render_template("rankings.html", leagues=leagues,
+                           league_id=league_id, rows=rows, sql=sql.strip())
+
+
+@app.route("/teams")
+def teams():
+    all_teams = query("""
+        SELECT t.team_id, t.team_name, u.university_name,
+               c.first_name AS coach_first, c.last_name AS coach_last
+        FROM Team t
+        JOIN University u ON t.university_id = u.university_id
+        JOIN Coach c      ON t.coach_id = c.coach_id
+        ORDER BY u.university_name, t.team_name
+    """)
+    team_id = request.args.get("team_id", type=int)
+    if team_id is None and all_teams:
+        team_id = all_teams[0]["team_id"]
+    sql = """
+        SELECT p.player_id, p.jersey_number, p.first_name, p.last_name,
+               p.position, p.academic_year
+        FROM Player p
+        JOIN Team t ON p.team_id = t.team_id
+        WHERE p.team_id = %s
+        ORDER BY p.jersey_number
+    """
+    roster = query(sql, (team_id,)) if team_id else []
+    selected = next((t for t in all_teams if t["team_id"] == team_id), None)
+    return render_template("teams.html", teams=all_teams, team_id=team_id,
+                           selected=selected, roster=roster, sql=sql.strip())
+
+
+@app.route("/matches")
+def matches():
+    leagues = query("SELECT league_id, league_name, season FROM League "
+                    "ORDER BY league_name, season")
+    league_id = request.args.get("league_id", type=int)
+    status = request.args.get("status", "")
+    sql = """
+        SELECT m.match_id, m.match_date, m.match_time, m.status,
+               ht.team_name AS home_team, at.team_name AS away_team,
+               m.home_score, m.away_score,
+               s.stadium_name, s.city,
+               CONCAT(r.first_name, ' ', r.last_name) AS referee
+        FROM `Match` m
+        JOIN Team ht    ON m.home_team_id = ht.team_id
+        JOIN Team at    ON m.away_team_id = at.team_id
+        JOIN Stadium s  ON m.stadium_id = s.stadium_id
+        JOIN Referee r  ON m.referee_id = r.referee_id
+        WHERE (%s IS NULL OR m.league_id = %s)
+          AND (%s = '' OR m.status = %s)
+        ORDER BY m.match_date, m.match_time
+    """
+    if DB_MODE == "sqlite":  # SQLite has no CONCAT
+        sql = sql.replace("CONCAT(r.first_name, ' ', r.last_name)",
+                          "(r.first_name || ' ' || r.last_name)")
+    rows = query(sql, (league_id, league_id, status, status))
+    return render_template("matches.html", leagues=leagues,
+                           league_id=league_id, status=status, rows=rows,
+                           sql=sql.strip())
+
+
+@app.route("/scorers")
+def scorers():
+    sql = """
+        SELECT p.player_id, p.first_name, p.last_name, t.team_name,
+               SUM(pms.goals)   AS total_goals,
+               SUM(pms.assists) AS total_assists,
+               COUNT(*)         AS matches_played
+        FROM PlayerMatchStats pms
+        JOIN Player p ON pms.player_id = p.player_id
+        JOIN Team t   ON p.team_id = t.team_id
+        GROUP BY p.player_id, p.first_name, p.last_name, t.team_name
+        ORDER BY total_goals DESC, total_assists DESC
+        LIMIT 10
+    """
+    rows = query(sql)
+    return render_template("scorers.html", rows=rows, sql=sql.strip())
+
+
+# --------------------------------------------------------------------------
+# Complex queries demo page (Iteration 4 requirement: 4-5 complex queries)
+# --------------------------------------------------------------------------
+COMPLEX_QUERIES = [
+    {
+        "id": "q1",
+        "title": "Q1. Completed match details (5-table JOIN)",
+        "purpose": "Manager/fan scenario: for every completed match show both "
+                   "teams, the stadium and the referee. Joins Match, Team "
+                   "(twice), Stadium and Referee.",
+        "sql": """
+            SELECT m.match_date, ht.team_name AS home_team,
+                   at.team_name AS away_team, m.home_score, m.away_score,
+                   s.stadium_name, r.last_name AS referee
+            FROM `Match` m
+            JOIN Team ht   ON m.home_team_id = ht.team_id
+            JOIN Team at   ON m.away_team_id = at.team_id
+            JOIN Stadium s ON m.stadium_id = s.stadium_id
+            JOIN Referee r ON m.referee_id = r.referee_id
+            WHERE m.status = 'Completed'
+            ORDER BY m.match_date
+        """,
+    },
+    {
+        "id": "q2",
+        "title": "Q2. Goals per team (JOIN + GROUP BY + aggregate)",
+        "purpose": "Coach scenario: total goals and assists produced by each "
+                   "team's players, best attacking team first.",
+        "sql": """
+            SELECT t.team_name, COUNT(DISTINCT p.player_id) AS players,
+                   SUM(pms.goals) AS team_goals,
+                   SUM(pms.assists) AS team_assists
+            FROM Team t
+            JOIN Player p           ON p.team_id = t.team_id
+            JOIN PlayerMatchStats pms ON pms.player_id = p.player_id
+            GROUP BY t.team_id, t.team_name
+            ORDER BY team_goals DESC
+        """,
+    },
+    {
+        "id": "q3",
+        "title": "Q3. Players who scored in a completed match (nested IN)",
+        "purpose": "Fan scenario: list players who have at least one goal in "
+                   "a completed match, using a nested IN subquery.",
+        "sql": """
+            SELECT p.first_name, p.last_name, t.team_name
+            FROM Player p
+            JOIN Team t ON p.team_id = t.team_id
+            WHERE p.player_id IN (
+                SELECT pms.player_id
+                FROM PlayerMatchStats pms
+                JOIN `Match` m ON pms.match_id = m.match_id
+                WHERE pms.goals > 0 AND m.status = 'Completed'
+            )
+            ORDER BY t.team_name, p.last_name
+        """,
+    },
+    {
+        "id": "q4",
+        "title": "Q4. Universities with no team (nested NOT EXISTS)",
+        "purpose": "Admin scenario: find universities that are registered but "
+                   "field no team yet (partial participation in 'has').",
+        "sql": """
+            SELECT u.university_name, u.city, u.state
+            FROM University u
+            WHERE NOT EXISTS (
+                SELECT *
+                FROM Team t
+                WHERE t.university_id = u.university_id
+            )
+            ORDER BY u.university_name
+        """,
+    },
+    {
+        "id": "q5",
+        "title": "Q5. Coaches of more than one team (GROUP BY + HAVING)",
+        "purpose": "Admin scenario: coaches responsible for multiple teams, "
+                   "with their university. Uses GROUP BY with HAVING.",
+        "sql": """
+            SELECT c.first_name, c.last_name, u.university_name,
+                   COUNT(t.team_id) AS team_count
+            FROM Coach c
+            JOIN University u ON c.university_id = u.university_id
+            JOIN Team t       ON t.coach_id = c.coach_id
+            GROUP BY c.coach_id, c.first_name, c.last_name, u.university_name
+            HAVING COUNT(t.team_id) > 1
+            ORDER BY team_count DESC
+        """,
+    },
+]
+
+
+@app.route("/queries")
+def queries():
+    results = []
+    for q in COMPLEX_QUERIES:
+        rows = query(q["sql"])
+        results.append({**q, "rows": rows,
+                        "cols": list(rows[0].keys()) if rows else []})
+    return render_template("queries.html", results=results)
+
+
+# --------------------------------------------------------------------------
+# CRUD: players (create / update / delete) and match score update
+# --------------------------------------------------------------------------
+@app.route("/players")
+def players():
+    all_teams = query("SELECT team_id, team_name FROM Team ORDER BY team_name")
+    team_id = request.args.get("team_id", type=int)
+    sql = """
+        SELECT p.player_id, p.team_id, t.team_name, p.jersey_number,
+               p.first_name, p.last_name, p.position, p.academic_year
+        FROM Player p JOIN Team t ON p.team_id = t.team_id
+        WHERE (%s IS NULL OR p.team_id = %s)
+        ORDER BY t.team_name, p.jersey_number
+    """
+    rows = query(sql, (team_id, team_id))
+    return render_template("players.html", teams=all_teams, team_id=team_id,
+                           rows=rows, sql=sql.strip())
+
+
+@app.route("/players/add", methods=["POST"])
+def player_add():
+    execute(
+        "INSERT INTO Player (team_id, first_name, last_name, position, "
+        "jersey_number, academic_year) VALUES (%s, %s, %s, %s, %s, %s)",
+        (request.form["team_id"], request.form["first_name"],
+         request.form["last_name"], request.form.get("position") or None,
+         request.form.get("jersey_number") or None,
+         request.form.get("academic_year") or None),
+    )
+    return redirect(url_for("players", team_id=request.form["team_id"]))
+
+
+@app.route("/players/<int:player_id>/edit", methods=["POST"])
+def player_edit(player_id):
+    execute(
+        "UPDATE Player SET team_id=%s, first_name=%s, last_name=%s, "
+        "position=%s, jersey_number=%s, academic_year=%s WHERE player_id=%s",
+        (request.form["team_id"], request.form["first_name"],
+         request.form["last_name"], request.form.get("position") or None,
+         request.form.get("jersey_number") or None,
+         request.form.get("academic_year") or None, player_id),
+    )
+    return redirect(url_for("players", team_id=request.form["team_id"]))
+
+
+@app.route("/players/<int:player_id>/delete", methods=["POST"])
+def player_delete(player_id):
+    execute("DELETE FROM Player WHERE player_id=%s", (player_id,))
+    return redirect(url_for("players"))
+
+
+@app.route("/matches/<int:match_id>/score", methods=["POST"])
+def match_score(match_id):
+    execute(
+        "UPDATE `Match` SET home_score=%s, away_score=%s, status=%s "
+        "WHERE match_id=%s",
+        (request.form.get("home_score") or None,
+         request.form.get("away_score") or None,
+         request.form["status"], match_id),
+    )
+    return redirect(url_for("matches"))
+
+
+if __name__ == "__main__":
+    # Railway sets PORT; local runs default to 5000.
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")))

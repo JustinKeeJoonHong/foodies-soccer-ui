@@ -70,8 +70,7 @@ ORDER BY m.match_date;
 -- Purpose: coach scenario - which team's players produce the most goals.
 -- UI page: /queries (Q2)
 SELECT t.team_name,
-       SUM(pms.goals) AS team_goals,
-       SUM(pms.assists) AS team_assists
+       SUM(pms.goals) AS team_goals
 FROM Team t
 JOIN Player p             ON p.team_id = t.team_id
 JOIN PlayerMatchStats pms ON pms.player_id = p.player_id

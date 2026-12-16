@@ -510,7 +510,7 @@ def admin():
     coaches = query("SELECT coach_id, first_name, last_name FROM Coach "
                     "ORDER BY last_name, first_name")
     teams = query("""
-        SELECT t.team_id, t.team_name, t.division, t.gender,
+        SELECT t.team_id, t.team_name, t.division, t.gender, t.coach_id,
                u.university_name,
                CONCAT(c.first_name, ' ', c.last_name) AS coach
         FROM Team t
@@ -520,7 +520,7 @@ def admin():
     """.replace("CONCAT(c.first_name, ' ', c.last_name)",
                 "(c.first_name || ' ' || c.last_name)")
         if DB_MODE == "sqlite" else """
-        SELECT t.team_id, t.team_name, t.division, t.gender,
+        SELECT t.team_id, t.team_name, t.division, t.gender, t.coach_id,
                u.university_name,
                CONCAT(c.first_name, ' ', c.last_name) AS coach
         FROM Team t

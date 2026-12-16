@@ -1,6 +1,16 @@
 {% extends "base.html" %}
 {% block content %}
-<h2>Top 10 Scorers</h2>
+<h2>Top Scorers</h2>
+<form method="get">
+  <label>Show top
+    <select name="limit">
+      {% for n in [5, 10, 20, 50] %}
+      <option value="{{ n }}"{% if n == limit %} selected{% endif %}>{{ n }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="submit">Show</button>
+</form>
 <table>
 <tr><th>#</th><th>Player</th><th>Team</th><th>Goals</th><th>Assists</th><th>Matches</th></tr>
 {% for r in rows %}

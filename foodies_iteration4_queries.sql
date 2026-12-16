@@ -33,7 +33,7 @@ JOIN Team t ON p.team_id = t.team_id
 WHERE p.team_id = 1                -- UI passes the chosen team_id
 ORDER BY p.jersey_number;
 
--- S3. Top 10 scorers (GROUP BY with aggregate SUM).
+-- S3. Top scorers (GROUP BY with aggregate SUM).
 -- Purpose: fan scenario - best goal scorers across all matches.
 -- UI page: /scorers
 SELECT p.player_id, p.first_name, p.last_name, t.team_name,
@@ -45,7 +45,7 @@ JOIN Player p ON pms.player_id = p.player_id
 JOIN Team t   ON p.team_id = t.team_id
 GROUP BY p.player_id, p.first_name, p.last_name, t.team_name
 ORDER BY total_goals DESC, total_assists DESC
-LIMIT 10;
+LIMIT 10;              -- UI passes the chosen limit (5/10/20/50)
 
 -- ---------------------------------------------------------------------
 -- COMPLEX QUERIES (3-4+ table JOIN, GROUP BY + aggregate, nested)

@@ -242,6 +242,13 @@ def matches():
 
 @app.route("/scorers")
 def scorers():
+    # How many scorers to show is chosen by the user, not hardcoded.
+    try:
+        limit = int(request.args.get("limit", 10))
+    except ValueError:
+        limit = 10
+    if limit not in (5, 10, 20, 50):
+        limit = 10
     sql = """
         SELECT p.player_id, p.first_name, p.last_name, t.team_name,
                SUM(pms.goals)   AS total_goals,
@@ -252,10 +259,11 @@ def scorers():
         JOIN Team t   ON p.team_id = t.team_id
         GROUP BY p.player_id, p.first_name, p.last_name, t.team_name
         ORDER BY total_goals DESC, total_assists DESC
-        LIMIT 10
+        LIMIT %s
     """
-    rows = query(sql)
-    return render_template("scorers.html", rows=rows, sql=sql.strip())
+    rows = query(sql, (limit,))
+    return render_template("scorers.html", rows=rows, sql=sql.strip(),
+                           limit=limit)
 
 
 # --------------------------------------------------------------------------
